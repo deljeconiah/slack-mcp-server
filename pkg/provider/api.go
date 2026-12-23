@@ -678,8 +678,14 @@ func New(transport string, logger *zap.Logger) *ApiProvider {
 	}
 
 	// Priority 3: XOXC/XOXD tokens (session-based)
-	if xoxcToken == "" || xoxdToken == "" {
-		logger.Fatal("Authentication required: Either SLACK_MCP_XOXP_TOKEN, SLACK_MCP_XOXB_TOKEN, or both SLACK_MCP_XOXC_TOKEN and SLACK_MCP_XOXD_TOKEN must be provided")
+	dbscKeeperURL := strings.TrimSpace(os.Getenv("DBSC_KEEPER_URL"))
+	if xoxcToken == "" || (xoxdToken == "" && dbscKeeperURL == "") {
+		logger.Fatal("Authentication required: Either SLACK_MCP_XOXP_TOKEN, SLACK_MCP_XOXB_TOKEN, or SLACK_MCP_XOXC_TOKEN with SLACK_MCP_XOXD_TOKEN/DBSC_KEEPER_URL must be provided")
+	}
+	if xoxdToken == "" {
+		// The real cookies are supplied per-request by dbsc-keeper.
+		// NewValueAuth requires a non-empty cookie string for client tokens.
+		xoxdToken = "-"
 	}
 
 	authProvider, err = auth.NewValueAuth(xoxcToken, xoxdToken)

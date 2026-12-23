@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"io/ioutil"
 	"net"
 	"net/http"
@@ -45,20 +46,65 @@ g6ZwdV3myNqKQVJiV+6HSIO1y8tLOnBXjF751L56+fxQoP9Lh9wB0edq730mcb6y
 
 // UserAgentTransport wraps another RoundTripper to add User-Agent and cookies
 type UserAgentTransport struct {
-	roundTripper http.RoundTripper
-	userAgent    string
-	cookies      []*http.Cookie
-	logger       *zap.Logger
+	roundTripper     http.RoundTripper
+	userAgent        string
+	cookies          []*http.Cookie
+	logger           *zap.Logger
+	dbscKeeperURL    string
+	cookieHTTPClient *http.Client
 }
 
 // NewUserAgentTransport creates a new UserAgentTransport
 func NewUserAgentTransport(roundTripper http.RoundTripper, userAgent string, cookies []*http.Cookie, logger *zap.Logger) *UserAgentTransport {
-	return &UserAgentTransport{
-		roundTripper: roundTripper,
-		userAgent:    userAgent,
-		cookies:      cookies,
-		logger:       logger,
+	dbscKeeperURL := strings.TrimRight(strings.TrimSpace(os.Getenv("DBSC_KEEPER_URL")), "/")
+	transport := &UserAgentTransport{
+		roundTripper:  roundTripper,
+		userAgent:     userAgent,
+		cookies:       cookies,
+		logger:        logger,
+		dbscKeeperURL: dbscKeeperURL,
 	}
+	if dbscKeeperURL != "" {
+		transport.cookieHTTPClient = &http.Client{Timeout: 30 * time.Second}
+		logger.Info("Using dbsc-keeper for Slack cookies",
+			zap.String("dbsc_keeper_url", dbscKeeperURL))
+	}
+	return transport
+}
+
+func isSlackHost(host string) bool {
+	host = strings.ToLower(host)
+	return host == "slack.com" || strings.HasSuffix(host, ".slack.com") ||
+		host == "slack-gov.com" || strings.HasSuffix(host, ".slack-gov.com")
+}
+
+func fetchDBSCookieHeader(ctx context.Context, keeperURL, targetURL string, client *http.Client) (string, error) {
+	endpoint, err := url.Parse(strings.TrimRight(keeperURL, "/") + "/_dbsc/cookies")
+	if err != nil {
+		return "", fmt.Errorf("invalid DBSC_KEEPER_URL: %w", err)
+	}
+	query := endpoint.Query()
+	query.Set("url", targetURL)
+	query.Set("format", "header")
+	endpoint.RawQuery = query.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("dbsc-keeper returned %s: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return strings.TrimSpace(string(body)), nil
 }
 
 // RoundTrip implements the RoundTripper interface
@@ -66,8 +112,24 @@ func (t *UserAgentTransport) RoundTrip(req *http.Request) (*http.Response, error
 	clonedReq := req.Clone(req.Context())
 	clonedReq.Header.Set("User-Agent", t.userAgent)
 
-	for _, cookie := range t.cookies {
-		clonedReq.AddCookie(cookie)
+	if t.dbscKeeperURL != "" && isSlackHost(clonedReq.URL.Hostname()) {
+		cookieHeader, err := fetchDBSCookieHeader(clonedReq.Context(), t.dbscKeeperURL, clonedReq.URL.String(), t.cookieHTTPClient)
+		if err != nil {
+			t.logger.Error("Failed to fetch cookies from dbsc-keeper", zap.Error(err))
+			return nil, fmt.Errorf("dbsc-keeper cookie fetch failed: %w", err)
+		}
+		if cookieHeader != "" {
+			clonedReq.Header.Set("Cookie", cookieHeader)
+		} else {
+			clonedReq.Header.Del("Cookie")
+		}
+		t.logger.Debug("Using cookies from dbsc-keeper",
+			zap.String("url", clonedReq.URL.String()),
+			zap.Int("cookie_header_length", len(cookieHeader)))
+	} else if t.dbscKeeperURL == "" {
+		for _, cookie := range t.cookies {
+			clonedReq.AddCookie(cookie)
+		}
 	}
 
 	t.logger.Debug("Making request", zap.String("url", clonedReq.URL.String()))
