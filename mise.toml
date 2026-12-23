@@ -10,8 +10,8 @@ description = "Build slack-mcp-server"
 run = "go build -o build/slack-mcp-server ./cmd/slack-mcp-server"
 
 [tasks.test]
-description = "Run Go tests"
-run = "go test -count=1 ./..."
+description = "Run unit tests (skips credential-dependent integration tests)"
+run = "go test -count=1 -skip TestIntegration ./..."
 
 [tasks.fmt]
 description = "Format Go sources"

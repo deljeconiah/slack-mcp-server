@@ -11,7 +11,7 @@ import (
 	"go.uber.org/zap"
 )
 
-func TestFetchDBSCookieHeader(t *testing.T) {
+func TestUnitFetchDBSCookieHeader(t *testing.T) {
 	var gotURL, gotFormat string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotURL = r.URL.Query().Get("url")
@@ -50,7 +50,7 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
 
-func TestUserAgentTransportInjectsDBSCookiesForSlackHosts(t *testing.T) {
+func TestUnitUserAgentTransportInjectsDBSCookiesForSlackHosts(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("d=abc; dbd=fresh"))
 	}))
@@ -95,7 +95,7 @@ func TestUserAgentTransportInjectsDBSCookiesForSlackHosts(t *testing.T) {
 	}
 }
 
-func TestUserAgentTransportSkipsDBSCookiesForNonSlackHosts(t *testing.T) {
+func TestUnitUserAgentTransportSkipsDBSCookiesForNonSlackHosts(t *testing.T) {
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
