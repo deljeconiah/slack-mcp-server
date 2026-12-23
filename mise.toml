@@ -1,0 +1,32 @@
+[tools]
+go = "1.25"
+
+[env]
+CGO_ENABLED = "0"
+GOTOOLCHAIN = "local"
+
+[tasks.build]
+description = "Build slack-mcp-server"
+run = "go build -o build/slack-mcp-server ./cmd/slack-mcp-server"
+
+[tasks.test]
+description = "Run Go tests"
+run = "go test -count=1 ./..."
+
+[tasks.fmt]
+description = "Format Go sources"
+run = "go fmt ./..."
+
+[tasks.run]
+description = "Run the MCP server on stdio"
+run = "go run ./cmd/slack-mcp-server --transport stdio"
+
+[tasks.serve]
+description = "Run the MCP server over HTTP"
+run = "go run ./cmd/slack-mcp-server --transport http"
+
+# Optional native Nix flake integration (macOS/Linux, mise >= 2026.12.15).
+# On a machine with mise flake support, uncomment to apply flake.nix's devShell
+# automatically, or run `mise run --flake build` explicitly.
+# [flake]
+# ref = "."

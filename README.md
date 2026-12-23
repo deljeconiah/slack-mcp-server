@@ -320,6 +320,27 @@ npx @modelcontextprotocol/inspector go run mcp/mcp-server.go --transport stdio
 tail -n 20 -f ~/Library/Logs/Claude/mcp*.log
 ```
 
+## Development with mise
+
+[mise](https://mise.jdx.dev/) can install Go 1.25 and run the common tasks.
+
+```bash
+mise install
+mise run build
+mise run test
+```
+
+On macOS/Linux with mise native Nix support (`mise >= 2026.12.15`), `flake.nix`
+provides the same Go toolchain as a development shell.
+
+```bash
+mise nix lock        # once, to create flake.lock
+mise run --flake build
+```
+
+To apply the flake devShell automatically on every mise command, uncomment the
+`[flake]` section in `mise.toml`. Native Nix flakes are not supported on Windows.
+
 ## Security
 
 - Never share API tokens
